@@ -1,0 +1,314 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import Cookies from "js-cookie";
+import { formatDate } from "@/lib/utils";
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  studentId?: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+}
+
+interface Attendance {
+  id: string;
+  userId: string;
+  userName: string;
+  method: "face" | "qr";
+  timestamp: string;
+  date: string;
+}
+
+export default function AdminDashboard() {
+  const router = useRouter();
+  const [users, setUsers] = useState<User[]>([]);
+  const [attendance, setAttendance] = useState<Attendance[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"users" | "attendance" | "pending">(
+    "pending"
+  );
+
+  useEffect(() => {
+    const token = Cookies.get("adminToken");
+    if (!token) {
+      router.push("/admin/login");
+      return;
+    }
+
+    fetchData();
+  }, [router]);
+
+  const fetchData = async () => {
+    try {
+      const [usersRes, attendanceRes] = await Promise.all([
+        fetch("/api/admin/users"),
+        fetch("/api/admin/attendance"),
+      ]);
+
+      const usersData = await usersRes.json();
+      const attendanceData = await attendanceRes.json();
+
+      if (usersData.success) setUsers(usersData.users);
+      if (attendanceData.success) setAttendance(attendanceData.attendance);
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    Cookies.remove("adminToken");
+    router.push("/admin/login");
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    if (!confirm("Bạn có chắc chắn muốn xóa người dùng này?")) return;
+
+    try {
+      const response = await fetch(`/api/admin/users/${userId}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        setUsers(users.filter((u) => u.id !== userId));
+      } else {
+        alert(data.message || "Lỗi khi xóa người dùng");
+      }
+    } catch (error) {
+      alert("Lỗi kết nối");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="container">
+        <div className="card">
+          <p>Đang tải...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container">
+      <div
+        className="nav"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <div>
+          <Link href="/">Trang chủ</Link>
+          <Link href="/admin/dashboard" className="active">
+            Admin Dashboard
+          </Link>
+        </div>
+        <button onClick={handleLogout} className="btn btn-secondary">
+          Đăng xuất
+        </button>
+      </div>
+
+      <div className="card">
+        <h1 style={{ fontSize: "32px", marginBottom: "30px" }}>
+          Quản lý hệ thống
+        </h1>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            marginBottom: "20px",
+            borderBottom: "2px solid #e0e0e0",
+          }}
+        >
+          <button
+            onClick={() => setActiveTab("attendance")}
+            className="btn"
+            style={{
+              background:
+                activeTab === "attendance" ? "#667eea" : "transparent",
+              color: activeTab === "attendance" ? "white" : "#667eea",
+              border: "2px solid #667eea",
+            }}
+          >
+            Lịch sử điểm danh
+          </button>
+          <button
+            onClick={() => setActiveTab("pending")}
+            className="btn"
+            style={{
+              background: activeTab === "pending" ? "#667eea" : "transparent",
+              color: activeTab === "pending" ? "white" : "#667eea",
+              border: "2px solid #667eea",
+              position: "relative",
+            }}
+          >
+            Phê duyệt tài khoản
+            {users.filter((u) => u.status === "pending").length > 0 && (
+              <span
+                style={{
+                  position: "absolute",
+                  top: "-8px",
+                  right: "-8px",
+                  background: "#ff4444",
+                  color: "white",
+                  borderRadius: "50%",
+                  width: "20px",
+                  height: "20px",
+                  fontSize: "12px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {users.filter((u) => u.status === "pending").length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab("users")}
+            className="btn"
+            style={{
+              background: activeTab === "users" ? "#667eea" : "transparent",
+              color: activeTab === "users" ? "white" : "#667eea",
+              border: "2px solid #667eea",
+            }}
+          >
+            Quản lý người dùng
+          </button>
+        </div>
+
+        {activeTab === "attendance" && (
+          <div>
+            <h2 style={{ fontSize: "24px", marginBottom: "20px" }}>
+              Lịch sử điểm danh
+            </h2>
+            {attendance.length === 0 ? (
+              <p>Chưa có lịch sử điểm danh</p>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>STT</th>
+                      <th>Tên người dùng</th>
+                      <th>Phương thức</th>
+                      <th>Thời gian</th>
+                      <th>Ngày</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attendance.map((record, index) => (
+                      <tr key={record.id}>
+                        <td>{index + 1}</td>
+                        <td>{record.userName}</td>
+                        <td>
+                          <span
+                            style={{
+                              padding: "4px 8px",
+                              borderRadius: "4px",
+                              background:
+                                record.method === "face"
+                                  ? "#d4edda"
+                                  : "#cce5ff",
+                              color:
+                                record.method === "face"
+                                  ? "#155724"
+                                  : "#004085",
+                            }}
+                          >
+                            {record.method === "face" ? "Khuôn mặt" : "QR Code"}
+                          </span>
+                        </td>
+                        <td>{formatDate(record.timestamp)}</td>
+                        <td>{record.date}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "users" && (
+          <div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "20px",
+              }}
+            >
+              <h2 style={{ fontSize: "24px" }}>Quản lý người dùng</h2>
+              <Link href="/admin/users/add" className="btn btn-primary">
+                Thêm người dùng
+              </Link>
+            </div>
+            {users.length === 0 ? (
+              <p>Chưa có người dùng nào</p>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>STT</th>
+                      <th>Tên</th>
+                      <th>Email</th>
+                      <th>Mã sinh viên</th>
+                      <th>Ngày tạo</th>
+                      <th>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((user, index) => (
+                      <tr key={user.id}>
+                        <td>{index + 1}</td>
+                        <td>{user.name}</td>
+                        <td>{user.email}</td>
+                        <td>{user.studentId || "-"}</td>
+                        <td>{formatDate(user.createdAt)}</td>
+                        <td>
+                          <div style={{ display: "flex", gap: "8px" }}>
+                            <Link
+                              href={`/admin/users/add/register-face?userId=${user.id}`}
+                              className="btn btn-primary"
+                              style={{
+                                padding: "6px 12px",
+                                fontSize: "14px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              Đăng ký khuôn mặt
+                            </Link>
+                            <button
+                              onClick={() => handleDeleteUser(user.id)}
+                              className="btn btn-danger"
+                              style={{ padding: "6px 12px", fontSize: "14px" }}
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

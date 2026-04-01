@@ -1,0 +1,112 @@
+// Database Schema for Attendance System
+// Có thể import vào dbdiagram.io để xem sơ đồ trực quan
+
+Project AttendanceSystem {
+  database_type: 'MongoDB'
+  Note: 'Hệ thống điểm danh bằng khuôn mặt và QR code'
+}
+
+// Collection: User
+Table User {
+  _id ObjectId [pk, note: 'Primary Key']
+  name String [not null, note: 'Họ và tên người dùng']
+  email String [not null, unique, note: 'Email đăng nhập (duy nhất)']
+  password String [note: 'Mật khẩu (đã hash)']
+  studentId String [note: 'Mã sinh viên']
+  faceDescriptor Array[Number] [note: 'Mảng 128 số mô tả khuôn mặt']
+  faceImage String [note: 'Ảnh khuôn mặt đã đăng ký (Base64)']
+  qrCode String [note: 'Mã QR code cá nhân']
+  status String [not null, default: 'pending', note: 'pending|approved|rejected']
+  role String [not null, default: 'user', note: 'user|admin|instructor']
+  createdAt Date [not null, default: `now()`]
+  updatedAt Date [not null, default: `now()`]
+  
+  Indexes {
+    email [unique]
+  }
+}
+
+// Collection: Admin
+Table Admin {
+  _id ObjectId [pk, note: 'Primary Key']
+  username String [not null, unique, note: 'Tên đăng nhập admin']
+  password String [not null, note: 'Mật khẩu (đã hash)']
+  role String [not null, default: 'admin', note: 'admin|instructor']
+  createdAt Date [not null, default: `now()`]
+  updatedAt Date [not null, default: `now()`]
+  
+  Indexes {
+    username [unique]
+  }
+}
+
+// Collection: Class
+Table Class {
+  _id ObjectId [pk, note: 'Primary Key']
+  name String [not null, note: 'Tên lớp học']
+  code String [not null, unique, note: 'Mã lớp học (duy nhất)']
+  description String [note: 'Mô tả lớp học']
+  instructorId String [not null, note: 'ID giảng viên (FK -> User._id)']
+  instructorName String [not null, note: 'Tên giảng viên (denormalized)']
+  studentIds Array[String] [note: 'Danh sách ID sinh viên (FK -> User._id)']
+  schedule Object [note: 'Lịch học {dayOfWeek, startTime, endTime, room}']
+  createdAt Date [not null, default: `now()`]
+  updatedAt Date [not null, default: `now()`]
+  
+  Indexes {
+    code [unique]
+    instructorId
+  }
+}
+
+// Collection: Attendance
+Table Attendance {
+  _id ObjectId [pk, note: 'Primary Key']
+  userId String [not null, note: 'ID người điểm danh (FK -> User._id)']
+  userName String [not null, note: 'Tên người điểm danh (denormalized)']
+  classId String [note: 'ID lớp học (FK -> Class._id)']
+  className String [note: 'Tên lớp học (denormalized)']
+  method String [not null, note: 'face|qr']
+  timestamp Date [not null, default: `now()`, note: 'Thời gian điểm danh chính xác']
+  date String [not null, note: 'Ngày điểm danh (YYYY-MM-DD)']
+  faceImage String [note: 'Ảnh khuôn mặt tại thời điểm điểm danh (Base64)']
+  createdAt Date [not null, default: `now()`]
+  updatedAt Date [not null, default: `now()`]
+  
+  Indexes {
+    userId
+    classId
+    date
+    (userId, date) [composite]
+    (classId, date) [composite]
+  }
+}
+
+// Collection: AttendanceSession
+Table AttendanceSession {
+  _id ObjectId [pk, note: 'Primary Key']
+  classId String [not null, note: 'ID lớp học (FK -> Class._id)']
+  className String [not null, note: 'Tên lớp học (denormalized)']
+  instructorId String [not null, note: 'ID giảng viên (FK -> User._id)']
+  instructorName String [not null, note: 'Tên giảng viên (denormalized)']
+  qrCode String [not null, unique, note: 'Mã QR code duy nhất']
+  code String [not null, unique, note: 'Mã 5 số duy nhất']
+  status String [not null, default: 'active', note: 'active|expired|closed']
+  expiresAt Date [not null, note: 'Thời gian hết hạn']
+  createdAt Date [not null, default: `now()`]
+  updatedAt Date [not null, default: `now()`]
+  
+  Indexes {
+    qrCode [unique]
+    code [unique]
+    (status, expiresAt) [composite]
+  }
+}
+
+// Relationships
+Ref: Attendance.userId > User._id [delete: cascade]
+Ref: Attendance.classId > Class._id [delete: set null]
+Ref: Class.instructorId > User._id [delete: restrict]
+Ref: AttendanceSession.classId > Class._id [delete: cascade]
+Ref: AttendanceSession.instructorId > User._id [delete: restrict]
+
